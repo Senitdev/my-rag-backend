@@ -1,0 +1,273 @@
+package handler
+
+import (
+	"fmt"
+	"io"
+	"my-rag-backend/service"
+	"net/http"
+	"path/filepath"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/ledongthuc/pdf"
+	"github.com/philippgille/chromem-go"
+)
+
+type DocumentHandler struct {
+	ingestionService *service.IngestionService
+	collection       *chromem.Collection
+}
+
+func NewDocumentHandler(ingestionService *service.IngestionService, collection *chromem.Collection) *DocumentHandler {
+	return &DocumentHandler{
+		ingestionService: ingestionService,
+		collection:       collection,
+	}
+}
+
+// RegisterRoutes enregistre les routes liées aux documents
+
+func (h *DocumentHandler) RegisterRoutes(r *gin.Engine) {
+	/*	api := r.Group("/api/documents")
+		{
+			api.POST("/upload", h.UploadDocument)
+			api.GET("/list", h.ListDocuments)
+			api.DELETE("/delete/:filename", h.DeleteDocument)
+		}*/
+}
+
+func (h *DocumentHandler) UploadDocument(c *gin.Context) {
+	// 1. Limiter la taille maximale des uploads (ex: 10 Mo) pour éviter les attaques DoS par mémoire
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 10<<20) // 10MB limit
+
+	// 2. Récupérer le fichier du formulaire multipart ("file")
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Aucun fichier fourni ou fichier trop volumineux (max 10Mo)"})
+		return
+	}
+
+	// 3. Validation de l'extension du fichier
+	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	if ext != ".txt" && ext != ".md" && ext != ".pdf" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Format non supporté. Seuls les fichiers .txt, .md et .pdf sont acceptés"})
+		return
+	}
+
+	// 4. Récupérer l'ID utilisateur
+	userID := c.DefaultPostForm("user_id", "default_user")
+
+	// 5. Ouvrir le flux du fichier
+	file, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Impossible de lire le fichier uploadé"})
+		return
+	}
+	defer file.Close()
+
+	// 6. Extraction du texte selon l'extension du fichier
+	var fileText string
+
+	if ext == ".pdf" {
+		// Extraction spécifique pour les fichiers PDF
+		pdfText, err := extractTextFromPDF(file, fileHeader.Size)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Échec de l'extraction du PDF: %v", err)})
+			return
+		}
+		fileText = pdfText
+	} else {
+		// Lecture complète pour TXT / MD
+		buf, err := io.ReadAll(file)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Erreur lors de la lecture du contenu texte"})
+			return
+		}
+		fileText = string(buf)
+	}
+
+	// 7. Découper le texte en chunks par mots
+	chunks := ChunkTextByWords(fileText, 300, 50)
+	if len(chunks) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Le fichier est vide ou n'a pas pu être découpé"})
+		return
+	}
+
+	// 8. Repositionner le curseur au début pour sauvegarder le fichier original brut dans le stockage
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Erreur de réinitialisation du curseur de fichier"})
+		return
+	}
+
+	// 9. Appeler le service d'ingestion Chromem-Go
+	docID, err := h.ingestionService.IngestDocument(c.Request.Context(), userID, fileHeader.Filename, file, chunks)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Échec de l'ingestion: %v", err)})
+		return
+	}
+
+	// 10. Réponse au client
+	c.JSON(http.StatusCreated, gin.H{
+		"message":      "Fichier indexé avec succès",
+		"document_id":  docID,
+		"filename":     fileHeader.Filename,
+		"chunks_count": len(chunks),
+	})
+}
+
+// Fonction utilitaire pour extraire le texte brut d'un PDF
+func extractTextFromPDF(file io.ReaderAt, size int64) (string, error) {
+	r, err := pdf.NewReader(file, size)
+	if err != nil {
+		return "", err
+	}
+
+	var builder strings.Builder
+	totalPages := r.NumPage()
+
+	for pageIndex := 1; pageIndex <= totalPages; pageIndex++ {
+		p := r.Page(pageIndex)
+		if p.V.IsNull() {
+			continue
+		}
+		text, err := p.GetPlainText(nil)
+		if err != nil {
+			continue
+		}
+		// Ajout d'un espace/saut de ligne explicite entre les pages pour éviter de coller le texte
+		builder.WriteString(text)
+		builder.WriteString("\n\n")
+	}
+
+	return builder.String(), nil
+}
+func chunkTextOverlap(text string, chunkSize int, overlap int) []string {
+	if overlap >= chunkSize {
+		return nil
+	}
+	var chunks []string
+	runes := []rune(text)
+	step := chunkSize - overlap
+	for start := 0; start < len(runes); start += step {
+
+		end := start + chunkSize
+
+		if end > len(runes) {
+			end = len(runes)
+		}
+		chunk := string(runes[start:end])
+
+		chunks = append(chunks, chunk)
+
+		if end == len(runes) {
+			break
+		}
+	}
+	return chunks
+}
+
+// ChunkTextByWords découpe un texte en blocs de mots avec chevauchement (overlap)
+func ChunkTextByWords(text string, wordsPerChunk int, overlap int) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+	step := wordsPerChunk - overlap
+	if step <= 0 {
+		step = 1
+	}
+
+	var chunks []string
+
+	for i := 0; i < len(words); i += step {
+		end := i + wordsPerChunk
+		if end > len(words) {
+			end = len(words)
+		}
+
+		// Concatenation directe avec espaces via strings.Join
+		chunk := strings.Join(words[i:end], " ")
+		if chunk != "" {
+			chunks = append(chunks, chunk)
+		}
+
+		if end == len(words) {
+			break
+		}
+	}
+
+	return chunks
+}
+
+// lister les documents
+// ListDocuments extrait la liste unique des fichiers uploadés par un user_id
+// ListDocuments extrait la liste unique des fichiers uploadés par un user_id
+func (h *DocumentHandler) ListDocuments(c *gin.Context) {
+	userID := c.Query("user_id")
+	if userID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Le paramètre user_id est requis"})
+		return
+	}
+
+	count := h.collection.Count()
+	if count == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"user_id":   userID,
+			"documents": []string{},
+			"count":     0,
+		})
+		return
+	}
+
+	// OPTION A : Si tu veux continuer avec Query, utilise un mot-clé générique (ex: "a", "e" ou "the")
+	// pour forcer la recherche d'embedding tout en filtrant par user_id.
+	whereFilter := map[string]string{
+		"user_id": userID,
+	}
+
+	// Utiliser un terme fréquent à la place de "" pour que l'embedding model génère un vecteur valide
+	results, err := h.collection.Query(c.Request.Context(), "a", count, whereFilter, nil)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Erreur lors de la récupération: %v", err)})
+		return
+	}
+
+	// Déduplication des noms de fichiers
+	documentMap := make(map[string]bool)
+	for _, res := range results {
+		if filename, exists := res.Metadata["filename"]; exists && filename != "" {
+			documentMap[filename] = true
+		}
+	}
+
+	filenames := make([]string, 0, len(documentMap))
+	for name := range documentMap {
+		filenames = append(filenames, name)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"user_id":   userID,
+		"documents": filenames,
+		"count":     len(filenames),
+	})
+}
+
+// Supprimer tous les chunks d'un fichier spécifique pour un utilisateur
+func (h *DocumentHandler) DeleteDocument(c *gin.Context) {
+	filename := c.Param("filename")
+	userID := c.Query("user_id")
+
+	// Chromem-Go permet de supprimer par filtre de métadonnées
+	whereFilter := map[string]string{
+		"user_id":  userID,
+		"filename": filename,
+	}
+
+	err := h.collection.Delete(c.Request.Context(), whereFilter, nil)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Échec de la suppression"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Document supprimé avec succès"})
+}

@@ -1,0 +1,71 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/philippgille/chromem-go"
+)
+
+type IngestionService struct {
+	db         *chromem.DB
+	collection *chromem.Collection
+	uploadDir  string
+}
+
+func NewIngestionService(collection *chromem.Collection, uploadDir string) *IngestionService {
+
+	return &IngestionService{
+		collection: collection,
+		uploadDir:  uploadDir,
+	}
+
+}
+
+// IngestDocument enregistre le fichier original et indexe ses chunks avec métadonnées
+func (s *IngestionService) IngestDocument(ctx context.Context, userID, filename string, fileReader io.Reader, chunks []string) (string, error) {
+	docID := uuid.New().String()
+
+	// A. Sauvegarder le fichier original sur le disque local
+	savedFileName := fmt.Sprintf("%s_%s", docID, filename)
+	filePath := filepath.Join(s.uploadDir, savedFileName)
+
+	out, err := os.Create(filePath)
+	if err != nil {
+		return "", fmt.Errorf("échec sauvegarde fichier: %w", err)
+	}
+	defer out.Close()
+
+	if _, err := io.Copy(out, fileReader); err != nil {
+		return "", fmt.Errorf("échec écriture fichier: %w", err)
+	}
+
+	// B. Préparer les documents pour Chromem-Go avec les métadonnées
+	var chromemDocs []chromem.Document
+	for i, chunkText := range chunks {
+		chromemDocs = append(chromemDocs, chromem.Document{
+			ID:      fmt.Sprintf("%s-chunk-%d", docID, i+1),
+			Content: chunkText,
+			Metadata: map[string]string{
+				"document_id": docID,
+				"user_id":     userID,
+				"filename":    filename,
+				"file_path":   filePath,
+				"created_at":  time.Now().Format(time.RFC3339),
+			},
+		})
+	}
+
+	// C. Ajout dans Chromem-Go (l'écriture sur disque se fait automatiquement en tâche de fond)
+	err = s.collection.AddDocuments(ctx, chromemDocs, 2)
+	if err != nil {
+		return "", fmt.Errorf("échec indexation Chromem-Go: %w", err)
+	}
+
+	return docID, nil
+}

@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg18-trixie
+    container_name: rag-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: bd_rag
+    ports:
+      - "5436:5432" # Utilisation du port 5435 pour éviter les conflits locaux
+    volumes:
+      - postgres_data:/var/lib/postgresql
+volumes:
+  postgres_data:

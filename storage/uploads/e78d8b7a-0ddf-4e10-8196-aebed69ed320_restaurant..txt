@@ -1,0 +1,15 @@
+Objectif : mettre en place une application web permettant aux clients de commander
+depuis leur smartphone grâce à un QR Code unique par table.
+Fonctionnement : chaque table possède un QR Code unique. Le client scanne le QR
+Code, consulte le menu, ajoute des produits, valide sa commande. Le système identifie
+automatiquement la table.
+Les produits sont classés par catégories (Bar, Cuisine, Dessert, etc.). Lors de la
+validation, les articles sont automatiquement répartis et imprimés sur les imprimantes
+concernées.
+Fonctions côté client : menu avec photos, recherche, suppléments, commentaires,
+rappel de commande, appel serveur, demande d'addition, plusieurs langues.
+Fonctions d'administration : gestion des produits, catégories, prix, photos, ruptures de
+stock, commandes en temps réel, historique, statistiques, gestion des tables et des QR
+Codes.
+Gestion des impressions : imprimantes réseau ESC/POS au bar et en cuisine. Les
+tickets sont générés automatiquement selon la catégorie de chaque produit.

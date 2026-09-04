@@ -1,0 +1,23 @@
+Développeur IA Agentique & RAG — Confirmé/Senior
+
+❌ Vous ne travaillerez pas sur un prototype qui reste dans un notebook. 
+✅ Vous etes capable de mettre en prod une solution IA robuste, et de la faire tenir face aux comportements imprévisibles des LLMs.
+🧠 Stack : Python · LangChain · RAG · Qdrant · Onyx II · API OpenAI
+
+Les attentes
+ ✅ Passage réel PoC → prod
+ ✅ Architecture RAG & optimisation
+ ✅ Sécurisation des agents IA & guardrails
+ ✅ Gestion des prompt injections
+ ✅ Gestion d'incidents en production
+
+💡 Si vous avez déjà stabilisé un agent IA en prod, ce poste est pour vous.
+Experience IA professionelle attendue > 4 ans
+
+📩 Philippe.loggia@natan.fr
+✅ CDI & Freelance
+❌ Sous traitance
+Paris_08 avec 2TT
+Demarrage sous 1 mois
+
+#IA #LangChain #RAG #Python #LLM #Recrutement

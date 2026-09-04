@@ -1,0 +1,41 @@
+Objectif : Développer une application mobile (et éventuellement web) permettant de générer, signer, enregistrer et envoyer des procès-verbaux de réception ou d’utilisation d’échafaudages directement depuis un smartphone ou une tablette.
+
+1. Objectifs de l’application
+Digitaliser et standardiser la génération de procès-verbaux.
+Simplifier la traçabilité, l’archivage et le partage des documents.
+Renforcer la sécurité et la conformité réglementaire.
+S’adapter aux différents types d’échafaudages (cadres, MDS, tubes et colliers…).
+
+2. Cibles utilisation : En interne
+
+3. Fonctionnalités principales
+3.1 Création de PV
+Formulaire intelligent avec pré-remplissage possible.
+Champs personnalisables (type de chantier, lieu, nom du client, numéro du PV…).
+Sélection du type et de la marque d’échafaudage via un menu déroulant.
+Checklist de contrôle de sécurité personnalisable.
+
+3.2 Pièces jointes
+Prise de photos directement via l’application.
+Possibilité d’ajouter plusieurs images.
+Annotation éventuelle sur les photos.
+
+3.3 Signature
+Signature électronique (sur écran tactile).
+Horodatage automatique.
+
+3.4 Génération de documents
+Génération automatique d’un fichier PDF.
+Personnalisation avec logo de l’entreprise.
+Numérotation automatique des PV.
+
+3.5 Envoi et partage
+Envoi du PDF par e-mail
+Option de partage via WhatsApp / lien de téléchargement sécurisé.
+
+3.6 Base de données
+Création d’une base de clients avec historique des PV.
+Accès à l’historique des PV par client, chantier, numéro ou date.
+3.7 Archivage et consultation
+Recherche filtrée (par client, date, chantier, type…).
+Visualisation et téléchargement des anciens PV.
